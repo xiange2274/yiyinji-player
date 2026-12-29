@@ -33,9 +33,6 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     signingConfigs {
@@ -52,9 +49,15 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            ndk {
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
         }
         release {
             isMinifyEnabled = false
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")

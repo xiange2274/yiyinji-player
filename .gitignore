@@ -16,6 +16,9 @@ keystore/
 *.jks
 *.keystore
 
+# Promo assets (local screenshots & posters)
+promo/
+
 # IDE
 .idea/
 *.iml
