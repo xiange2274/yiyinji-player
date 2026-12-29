@@ -94,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -682,10 +683,11 @@ fun SettingsHubHome(
                     onClick = onOpenGuide,
                 )
                 SettingsGroupDivider()
+                val versionName = rememberAppVersionName()
                 SettingsItemRow(
                     icon = Icons.Default.Info,
                     title = "关于译音姬",
-                    subtitle = "纯净版 v1.0.0 · 开源致谢与免责声明",
+                    subtitle = "纯净版 v$versionName · 开源致谢与免责声明",
                     onClick = { onOpenSection("about") },
                 )
             }
@@ -2539,8 +2541,9 @@ fun SettingsAboutSection(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
+                        val versionName = rememberAppVersionName()
                         SettingsStatusBadge(
-                            text = "纯净版 v1.0.0",
+                            text = "纯净版 v$versionName",
                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -2602,6 +2605,17 @@ fun SettingsAboutSection(
 // =========================================================================
 // 工具函数
 // =========================================================================
+
+@Composable
+private fun rememberAppVersionName(): String {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0.1"
+    }
+}
 
 internal fun formatSafTreeUriForDisplay(treeUri: String): String {
     val raw = treeUri.trim()
