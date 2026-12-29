@@ -358,11 +358,20 @@ private fun MainAppRoot(
                     errorMessage = albumDetailError,
                     isFavorite = favorites.any { it.albumId == album.albumId },
                     playingTrackKey = playerState.track?.canonicalKey,
+                    isPlayerPlaying = playerState.isPlaying,
+                    tasks = tasks,
                     onBack = vm::closeAlbumDetail,
                     onToggleFavorite = { vm.toggleFavorite(album) },
                     onPlayTrack = vm::playTrackInCurrentAlbum,
-                    onTranslateTrack = { vm.translateTrack(it) },
+                    onOpenPlayer = { showPlayer = true },
+                    onTogglePlayPause = { vm.playbackManager.togglePlayPause() },
+                    onTranslateTrack = { track, force -> vm.translateTrack(track, force) },
+                    onRetryTask = { ProcessEngine.retry(it.id) },
                     onTranslateAll = vm::translateAllInSelectedAlbum,
+                    onOpenTranslationHub = {
+                        vm.closeAlbumDetail()
+                        currentTab = 2
+                    },
                     onRefresh = vm::refreshSelectedAlbum,
                 )
             }
