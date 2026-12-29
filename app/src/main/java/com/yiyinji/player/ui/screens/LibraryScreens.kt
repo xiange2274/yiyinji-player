@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -101,6 +102,7 @@ fun LibraryHomeScreen(
     onAddWebDav: () -> Unit,
     onRefresh: () -> Unit,
     onOpenAlbum: (MediaAlbum) -> Unit,
+    onOpenGuide: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val filtered = remember(albums, searchQuery, sourceFilter) {
@@ -144,6 +146,9 @@ fun LibraryHomeScreen(
             }
             IconButton(onClick = onRefresh) {
                 Icon(Icons.Default.Refresh, contentDescription = "刷新媒体库")
+            }
+            IconButton(onClick = onOpenGuide) {
+                Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "使用指引")
             }
         }
 
@@ -227,6 +232,7 @@ fun LibraryHomeScreen(
                 onAddLocalFolder = onAddLocalFolder,
                 onScanMediaStore = onScanMediaStore,
                 onAddWebDav = onAddWebDav,
+                onOpenGuide = onOpenGuide,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(24.dp),
@@ -260,6 +266,7 @@ private fun LibraryEmptyGuide(
     onAddLocalFolder: () -> Unit,
     onScanMediaStore: () -> Unit,
     onAddWebDav: () -> Unit,
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -317,6 +324,11 @@ private fun LibraryEmptyGuide(
                         Icon(Icons.Default.Cloud, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("添加 WebDAV 远程目录")
+                    }
+                    TextButton(onClick = onOpenGuide) {
+                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("不知道怎么开始？查看使用指引")
                     }
                 }
             }

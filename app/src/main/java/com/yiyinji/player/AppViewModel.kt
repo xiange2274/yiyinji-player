@@ -30,6 +30,7 @@ import com.yiyinji.player.source.local.LocalLibraryRepository
 import com.yiyinji.player.source.webdav.WebDavAuthRegistry
 import com.yiyinji.player.source.webdav.WebDavClient
 import com.yiyinji.player.stats.ListenStatsStore
+import com.yiyinji.player.translate.DeepSeekTranslator
 import com.yiyinji.player.translate.SubtitleExporter
 import com.yiyinji.player.ui.screens.LibrarySourceFilter
 import com.yiyinji.player.ui.screens.WorkListenRank
@@ -98,8 +99,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _webDavTesting = MutableStateFlow(false)
     val webDavTesting: StateFlow<Boolean> = _webDavTesting.asStateFlow()
 
+    private val _aiTestText = MutableStateFlow("")
+    val aiTestText: StateFlow<String> = _aiTestText.asStateFlow()
+
+    private val _aiTesting = MutableStateFlow(false)
+    val aiTesting: StateFlow<Boolean> = _aiTesting.asStateFlow()
+
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val _cacheUsageBytes = MutableStateFlow(lruAudioCache.usageBytes())
+    val cacheUsageBytes: StateFlow<Long> = _cacheUsageBytes.asStateFlow()
 
     private val _cacheUsageText = MutableStateFlow(lruAudioCache.usageText(_settings.value.mediaCacheLimitMb))
     val cacheUsageText: StateFlow<String> = _cacheUsageText.asStateFlow()
@@ -240,6 +250,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsStore.saveWebDavConfigs(next)
         WebDavAuthRegistry.updateConfigs(next)
         refreshLibrary()
+    }
+
+    fun clearWebDavTestResult() {
+        _webDavTestText.value = ""
+    }
+
+    fun clearAiTestResult() {
+        _aiTestText.value = ""
+    }
+
+    fun testAiConfig(baseUrl: String, apiKey: String, model: String) {
+        if (_aiTesting.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _aiTesting.value = true
+            _aiTestText.value = "正在测试接口连通性…"
+            val res = DeepSeekTranslator({ _settings.value }).testConnection(baseUrl, apiKey, model)
+            _aiTestText.value = res.fold(
+                onSuccess = { it },
+                onFailure = { it.message ?: "连接失败" },
+            )
+            _aiTesting.value = false
+        }
+    }
+
+    fun markOnboardingSeen() {
+        if (!_settings.value.hasSeenOnboarding) {
+            updateSettings(_settings.value.copy(hasSeenOnboarding = true))
+        }
+    }
+
+    fun replayOnboarding() {
+        updateSettings(_settings.value.copy(hasSeenOnboarding = false))
     }
 
     fun testWebDavConfig(config: WebDavConfig) {
@@ -594,6 +636,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshStorageStats() {
         viewModelScope.launch(Dispatchers.IO) {
+            _cacheUsageBytes.value = lruAudioCache.usageBytes()
             _cacheUsageText.value = lruAudioCache.usageText(_settings.value.mediaCacheLimitMb)
             _subtitleCount.value = subtitleRepo.cachedCanonicalKeys().size
         }

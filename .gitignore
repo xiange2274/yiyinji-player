@@ -19,6 +19,10 @@ keystore/
 # Promo assets (local screenshots & posters)
 promo/
 
+# Local agent & project brief notes (keep local only)
+AGENTS.md
+PROJECT_BRIEF.md
+
 # IDE
 .idea/
 *.iml

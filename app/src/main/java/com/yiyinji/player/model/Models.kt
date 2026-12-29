@@ -150,6 +150,8 @@ data class AppSettings(
     val autoLoadSidecarSubtitle: Boolean = true,
     /** 是否启用系统音频库（MediaStore）扫描。 */
     val enableMediaStoreScan: Boolean = false,
+    /** 是否已看过首次启动欢迎引导。 */
+    val hasSeenOnboarding: Boolean = false,
 )
 
 @Immutable

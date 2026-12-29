@@ -76,14 +76,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.Coil
 import coil.ImageLoader
 import coil.compose.AsyncImage
+import com.yiyinji.player.model.ModelState
 import com.yiyinji.player.model.PlayerUiState
 import com.yiyinji.player.process.ProcessEngine
 import com.yiyinji.player.source.webdav.WebDavAuthRegistry
 import com.yiyinji.player.ui.screens.AlbumDetailScreen
+import com.yiyinji.player.ui.screens.AppGuideScreen
 import com.yiyinji.player.ui.screens.AppTheme
 import com.yiyinji.player.ui.screens.FavoritesScreen
 import com.yiyinji.player.ui.screens.HeatmapStatsScreen
 import com.yiyinji.player.ui.screens.LibraryHomeScreen
+import com.yiyinji.player.ui.screens.OnboardingOverlay
 import com.yiyinji.player.ui.screens.PlayerScreen
 import com.yiyinji.player.ui.screens.SettingsAboutSection
 import com.yiyinji.player.ui.screens.SettingsAiSection
@@ -235,15 +238,22 @@ private fun MainAppRoot(
     val webDavConfigs by vm.webDavConfigs.collectAsStateWithLifecycle()
     val webDavTestText by vm.webDavTestText.collectAsStateWithLifecycle()
     val webDavTesting by vm.webDavTesting.collectAsStateWithLifecycle()
+    val aiTestText by vm.aiTestText.collectAsStateWithLifecycle()
+    val aiTesting by vm.aiTesting.collectAsStateWithLifecycle()
     val modelState by vm.modelManager.uiState.collectAsStateWithLifecycle()
     val activeProfileId by vm.modelManager.activeProfileId.collectAsStateWithLifecycle()
     val profileStatus by vm.modelManager.profileStatus.collectAsStateWithLifecycle()
     val numThreads by vm.modelManager.numThreadsFlow.collectAsStateWithLifecycle()
+    val cacheUsageBytes by vm.cacheUsageBytes.collectAsStateWithLifecycle()
     val cacheUsageText by vm.cacheUsageText.collectAsStateWithLifecycle()
     val subtitleCount by vm.subtitleCount.collectAsStateWithLifecycle()
     val dailyListenSeconds by vm.dailyListenSeconds.collectAsStateWithLifecycle()
     val openPlayerSignal by vm.openPlayerSignal.collectAsStateWithLifecycle()
     val banner by vm.statusBanner.collectAsStateWithLifecycle()
+
+    val hasAnyModelReady = profileStatus.values.any { it.downloaded } ||
+        modelState.state == ModelState.DOWNLOADED ||
+        modelState.state == ModelState.LOADED
 
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
@@ -302,6 +312,7 @@ private fun MainAppRoot(
                     onAddWebDav = { showQuickAddWebDav = true },
                     onRefresh = vm::refreshLibrary,
                     onOpenAlbum = vm::openAlbum,
+                    onOpenGuide = { settingsSection = "guide" },
                 )
                 1 -> FavoritesScreen(
                     favorites = favorites,
@@ -320,12 +331,14 @@ private fun MainAppRoot(
                 else -> SettingsHubHome(
                     settings = settings,
                     modelState = modelState,
+                    hasAnyModelReady = hasAnyModelReady,
                     localFolderCount = localFolders.size,
                     webDavCount = webDavConfigs.size,
                     cacheUsageText = cacheUsageText,
                     subtitleCacheCount = subtitleCount,
                     onOpenSection = { settingsSection = it },
                     onOpenHeatmapStats = { showHeatmap = true },
+                    onOpenGuide = { settingsSection = "guide" },
                 )
             }
         }
@@ -397,11 +410,16 @@ private fun MainAppRoot(
                     onSaveConfig = vm::saveWebDavConfig,
                     onDeleteConfig = vm::deleteWebDavConfig,
                     onTestConfig = vm::testWebDavConfig,
+                    onClearTestResult = vm::clearWebDavTestResult,
                     onBack = { settingsSection = null },
                 )
                 "ai" -> SettingsAiSection(
                     settings = settings,
+                    testResultText = aiTestText,
+                    isTesting = aiTesting,
                     onUpdateSettings = vm::updateSettings,
+                    onTestConnection = vm::testAiConfig,
+                    onClearTestResult = vm::clearAiTestResult,
                     onBack = { settingsSection = null },
                 )
                 "model" -> SettingsModelSection(
@@ -409,6 +427,7 @@ private fun MainAppRoot(
                     activeProfileId = activeProfileId,
                     profileStatus = profileStatus,
                     numThreads = numThreads,
+                    proxyUrl = settings.proxyUrl,
                     onSelectProfile = { vm.modelManager.selectProfile(it) },
                     onDownloadProfile = vm::downloadModelProfile,
                     onCancelDownload = { vm.modelManager.cancelModelDownload() },
@@ -416,6 +435,7 @@ private fun MainAppRoot(
                     onDeleteProfile = vm::deleteModelProfile,
                     onWarmup = vm::warmupModel,
                     onNumThreadsChange = { vm.modelManager.setNumThreads(it) },
+                    onProxyUrlChange = { vm.updateSettings(settings.copy(proxyUrl = it)) },
                     onBack = { settingsSection = null },
                 )
                 "playback" -> SettingsPlaybackSection(
@@ -431,12 +451,45 @@ private fun MainAppRoot(
                 "storage" -> SettingsStorageSection(
                     settings = settings,
                     cacheUsageText = cacheUsageText,
+                    cacheUsageBytes = cacheUsageBytes,
                     subtitleCount = subtitleCount,
                     onUpdateLimitMb = { vm.updateSettings(settings.copy(mediaCacheLimitMb = it)) },
                     onClearAudioCache = vm::clearAudioCache,
                     onBack = { settingsSection = null },
                 )
-                "about" -> SettingsAboutSection(onBack = { settingsSection = null })
+                "about" -> SettingsAboutSection(
+                    onOpenGuide = { settingsSection = "guide" },
+                    onBack = { settingsSection = null },
+                )
+                "guide" -> {
+                    val hasSource = localFolders.isNotEmpty() || settings.enableMediaStoreScan || webDavConfigs.isNotEmpty()
+                    val sourceSummary = buildString {
+                        val parts = buildList {
+                            if (localFolders.isNotEmpty()) add("${localFolders.size} 个本地目录")
+                            if (settings.enableMediaStoreScan) add("系统音频库已开")
+                            if (webDavConfigs.isNotEmpty()) add("${webDavConfigs.size} 个 WebDAV")
+                        }
+                        append(if (parts.isEmpty()) "尚未添加任何本地或远程目录" else parts.joinToString(" · "))
+                    }
+                    AppGuideScreen(
+                        hasAudioSource = hasSource,
+                        audioSourceSummary = sourceSummary,
+                        hasModelReady = hasAnyModelReady,
+                        modelSummary = modelState.detail,
+                        hasAiKey = settings.aiApiKey.isNotBlank(),
+                        aiSummary = if (settings.aiApiKey.isNotBlank()) {
+                            "${settings.aiModel} · 已配置 API Key"
+                        } else {
+                            "尚未填写 API Key（已有外挂字幕音频可免配置）"
+                        },
+                        onJumpSection = { settingsSection = it },
+                        onReplayOnboarding = {
+                            settingsSection = null
+                            vm.replayOnboarding()
+                        },
+                        onBack = { settingsSection = null },
+                    )
+                }
             }
         }
 
@@ -496,6 +549,26 @@ private fun MainAppRoot(
                     }
                 },
                 onSleepTimerEndOfTrack = { vm.playbackManager.setSleepTimerEndOfTrack() },
+            )
+        }
+
+        // 首次启动欢迎引导覆层
+        AnimatedVisibility(
+            visible = !settings.hasSeenOnboarding,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+        ) {
+            OnboardingOverlay(
+                onFinish = { vm.markOnboardingSeen() },
+                onFinishAndAddLocal = {
+                    vm.markOnboardingSeen()
+                    onPickLocalFolder()
+                },
+                onFinishAndOpenGuide = {
+                    vm.markOnboardingSeen()
+                    currentTab = 3
+                    settingsSection = "guide"
+                },
             )
         }
 

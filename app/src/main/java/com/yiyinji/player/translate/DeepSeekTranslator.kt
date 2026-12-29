@@ -1134,6 +1134,66 @@ class DeepSeekTranslator(
     }
 
     /**
+     * 轻量连通性测试：发送极简对话校验接口地址、API Key 与模型可用性。
+     * 自动复用 primary / fallback URL 兜底逻辑，错误信息已脱敏（绝不回显 API Key）。
+     */
+    suspend fun testConnection(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+    ): Result<String> {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("请先填写 API Key"))
+        }
+        val cleanModel = model.trim().ifBlank { "deepseek-chat" }
+        val primary = buildPrimaryUrl(baseUrl)
+        val fallback = buildFallbackUrl(baseUrl)
+        val body = JSONObject()
+            .put("model", cleanModel)
+            .put("temperature", 0)
+            .put("max_tokens", 8)
+            .put("stream", false)
+            .put(
+                "messages",
+                JSONArray().put(JSONObject().put("role", "user").put("content", "Reply OK")),
+            )
+            .toString()
+
+        val startMs = System.currentTimeMillis()
+        var url = primary
+        var triedFallback = false
+        while (true) {
+            try {
+                val raw = executePost(url, cleanKey, body, callTimeoutMs = 15_000L)
+                extractMessageContent(raw)
+                val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                return Result.success("连接成功 · 模型 $cleanModel · 响应 ${elapsed}ms")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HttpStatusException) {
+                if ((e.code == 404 || e.code == 405) && !triedFallback && fallback != url) {
+                    url = fallback
+                    triedFallback = true
+                    continue
+                }
+                val friendly = when (e.code) {
+                    401 -> "鉴权失败（HTTP 401）：API Key 无效或已过期"
+                    403 -> "拒绝访问（HTTP 403）：当前密钥无权访问模型 $cleanModel"
+                    404 -> "接口不存在（HTTP 404）：请检查 Base URL 路径是否正确"
+                    429 -> "请求受限（HTTP 429）：调用过于频繁或账户余额不足"
+                    in 500..599 -> "服务端暂时异常（HTTP ${e.code}），请稍后重试"
+                    else -> "HTTP ${e.code}：${e.bodySnippet.take(120)}"
+                }
+                return Result.failure(IOException(friendly))
+            } catch (t: Throwable) {
+                val msg = (t.message ?: t.javaClass.simpleName).replace(cleanKey, "***")
+                return Result.failure(IOException("连接失败：$msg"))
+            }
+        }
+    }
+
+    /**
      * 发送一轮对话请求，内置：
      * - 400 且错误体提到 response_format / json_object -> 去掉 response_format 立即重试（并记住后续都不带）；
      * - 404 / 405 -> 改用 `base/v1/chat/completions` 兜底（成功后缓存该地址）；

@@ -36,6 +36,7 @@ class SettingsStore(context: Context) {
             autoPlayOnTranslateDone = prefs.getBoolean("autoPlayOnTranslateDone", d.autoPlayOnTranslateDone),
             autoLoadSidecarSubtitle = prefs.getBoolean("autoLoadSidecarSubtitle", d.autoLoadSidecarSubtitle),
             enableMediaStoreScan = prefs.getBoolean("enableMediaStoreScan", d.enableMediaStoreScan),
+            hasSeenOnboarding = prefs.getBoolean("hasSeenOnboarding", d.hasSeenOnboarding),
         )
     }
 
@@ -65,6 +66,7 @@ class SettingsStore(context: Context) {
             .putBoolean("autoPlayOnTranslateDone", s.autoPlayOnTranslateDone)
             .putBoolean("autoLoadSidecarSubtitle", s.autoLoadSidecarSubtitle)
             .putBoolean("enableMediaStoreScan", s.enableMediaStoreScan)
+            .putBoolean("hasSeenOnboarding", s.hasSeenOnboarding)
             .apply()
     }
 
